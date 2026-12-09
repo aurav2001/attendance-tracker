@@ -1,3 +1,4 @@
+import './tz.js';
 import { cols, getNextId, initSchema, setSetting } from './db.js';
 import { addDays, formatLocalDate } from './utils/date.js';
 

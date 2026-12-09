@@ -1,4 +1,4 @@
-import express from 'express';
+import { asyncRouter } from '../utils/asyncRouter.js';
 import { cols, getNextId, getSettingsMap } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
 import {
@@ -16,7 +16,7 @@ import {
   getShortestRoadKm,
 } from '../utils/geo.js';
 
-const router = express.Router();
+const router = asyncRouter();
 
 router.get('/today', authenticate, async (req, res) => {
   const todayStr = formatLocalDate(new Date());
@@ -284,15 +284,23 @@ router.post('/check-out', authenticate, async (req, res) => {
 
 async function queryFilteredLogs(req) {
   const todayStr = formatLocalDate(new Date());
-  const {
-    startDate = addDays(todayStr, -29),
-    endDate = todayStr,
-    workMode = 'all',
-    status = 'all',
-    department = 'all',
-    userId = 'all',
-    search = '',
-  } = req.query;
+  // Coerce every filter to a plain string so query objects (?status[$ne]=x)
+  // can never be passed through into the MongoDB filter.
+  const q = (key, fallback) => {
+    const v = req.query[key];
+    return typeof v === 'string' && v.trim() ? v.trim() : fallback;
+  };
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  let startDate = q('startDate', addDays(todayStr, -29));
+  let endDate = q('endDate', todayStr);
+  if (!isDate(startDate)) startDate = addDays(todayStr, -29);
+  if (!isDate(endDate)) endDate = todayStr;
+  if (startDate > endDate) [startDate, endDate] = [endDate, startDate];
+  const workMode = q('workMode', 'all');
+  const status = q('status', 'all');
+  const department = q('department', 'all');
+  const userId = q('userId', 'all');
+  const search = q('search', '');
 
   const { users, attendance_logs } = cols();
 
@@ -322,8 +330,23 @@ async function queryFilteredLogs(req) {
   if (workMode && workMode !== 'all') attFilter.work_mode = workMode;
   if (status && status !== 'all') attFilter.status = status;
 
+  // Apply the text search in the database (before the 500-row limit) so older
+  // matching records are not silently cut off.
+  if (search) {
+    const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const nameMatchIds = matchedUsers
+      .filter((u) => regex.test(u.name || '') || regex.test(u.employee_code || ''))
+      .map((u) => u.id);
+    attFilter.$or = [
+      { user_id: { $in: nameMatchIds } },
+      { planned_destination: regex },
+      { customer_name: regex },
+      { customer_phone: regex },
+    ];
+  }
+
   let logs = await attendance_logs
-    .find(attFilter, { projection: { _id: 0 } })
+    .find(attFilter, { projection: { _id: 0, check_in_photo: 0, check_out_photo: 0 } })
     .sort({ work_date: -1, check_in_at: -1, id: -1 })
     .limit(500)
     .toArray();
@@ -340,14 +363,6 @@ async function queryFilteredLogs(req) {
     };
   });
 
-  if (search && String(search).trim()) {
-    const term = String(search).trim().toLowerCase();
-    logs = logs.filter((l) =>
-      [l.user_name, l.employee_code, l.planned_destination, l.customer_name, l.customer_phone]
-        .some((v) => String(v || '').toLowerCase().includes(term))
-    );
-  }
-
   return logs;
 }
 
@@ -359,7 +374,7 @@ router.get('/', authenticate, async (req, res) => {
   const stopsByAtt = {};
   if (attIds.length > 0) {
     const allStops = await field_locations
-      .find({ attendance_id: { $in: attIds } }, { projection: { _id: 0 } })
+      .find({ attendance_id: { $in: attIds } }, { projection: { _id: 0, photo_url: 0 } })
       .sort({ recorded_at: 1, id: 1 })
       .toArray();
     for (const s of allStops) {
@@ -409,6 +424,9 @@ router.get('/', authenticate, async (req, res) => {
 
 router.get('/:id/detail', authenticate, async (req, res) => {
   const attId = Number(req.params.id);
+  if (!Number.isInteger(attId)) {
+    return res.status(404).json({ error: 'Record not found' });
+  }
   const { attendance_logs, users, field_locations } = cols();
 
   const rawLog = await attendance_logs.findOne({ id: attId }, { projection: { _id: 0 } });
@@ -475,7 +493,28 @@ router.get('/:id/detail', authenticate, async (req, res) => {
     });
   }
 
+  // Work out each hop's start point first, then fetch all road distances in
+  // parallel (was one slow network call after another).
+  const hopFrom = [];
   let prevCoord = log.check_in_lat && log.check_in_lng ? { lat: log.check_in_lat, lng: log.check_in_lng } : null;
+  for (const s of stops) {
+    hopFrom.push(prevCoord);
+    if (isValidCoord(s.latitude, s.longitude)) {
+      prevCoord = { lat: Number(s.latitude), lng: Number(s.longitude) };
+    }
+  }
+  const [hopKms, finalHopKmValue] = await Promise.all([
+    Promise.all(
+      stops.map((s, i) =>
+        hopFrom[i] && isValidCoord(s.latitude, s.longitude)
+          ? getShortestRoadKm(hopFrom[i].lat, hopFrom[i].lng, Number(s.latitude), Number(s.longitude))
+          : 0
+      )
+    ),
+    log.check_out_at && prevCoord && isValidCoord(log.check_out_lat, log.check_out_lng)
+      ? getShortestRoadKm(prevCoord.lat, prevCoord.lng, Number(log.check_out_lat), Number(log.check_out_lng))
+      : 0,
+  ]);
 
   for (let i = 0; i < stops.length; i++) {
     const s = stops[i];
@@ -492,13 +531,7 @@ router.get('/:id/detail', authenticate, async (req, res) => {
       title = `Heading to Next Office: ${s.destination_name}`;
     }
 
-    let hopKm = 0;
-    if (prevCoord && isValidCoord(s.latitude, s.longitude)) {
-      hopKm = await getShortestRoadKm(prevCoord.lat, prevCoord.lng, Number(s.latitude), Number(s.longitude));
-    }
-    if (isValidCoord(s.latitude, s.longitude)) {
-      prevCoord = { lat: Number(s.latitude), lng: Number(s.longitude) };
-    }
+    const hopKm = hopKms[i];
 
     timeline.push({
       time: s.recorded_at,
@@ -516,10 +549,7 @@ router.get('/:id/detail', authenticate, async (req, res) => {
   }
 
   if (log.check_out_at) {
-    let finalHopKm = 0;
-    if (prevCoord && isValidCoord(log.check_out_lat, log.check_out_lng)) {
-      finalHopKm = await getShortestRoadKm(prevCoord.lat, prevCoord.lng, Number(log.check_out_lat), Number(log.check_out_lng));
-    }
+    const finalHopKm = finalHopKmValue;
     timeline.push({
       time: log.check_out_at,
       title: 'Shift Completed & Final Clock Out',

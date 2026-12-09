@@ -569,29 +569,52 @@ export default function DashboardPage() {
     setFeedback(null);
     setSubmitting(true);
 
-    let activeCoords = coords;
+    let activeCoords = null;
+    const hasCustom =
+      customGpsMode &&
+      customLat !== '' &&
+      customLng !== '' &&
+      Number.isFinite(Number(customLat)) &&
+      Number.isFinite(Number(customLng));
 
-    // Strict GPS Enforcement for Field Clock-Out
-    if (todayLog?.work_mode === 'field' && !activeCoords?.lat) {
+    if (hasCustom) {
+      activeCoords = {
+        lat: Number(Number(customLat).toFixed(6)),
+        lng: Number(Number(customLng).toFixed(6)),
+        label: coords?.label,
+      };
+    } else if (navigator.geolocation) {
+      // Take a fresh fix so the clock-out point is where the employee is now
+      // (previously the punch-in position was re-sent).
+      setFeedback({ type: 'info', text: 'Detecting live GPS location...' });
       try {
-        const captured = await new Promise((resolve, reject) => {
-          if (!navigator.geolocation) return reject(new Error('HTML5 Geolocation is not supported.'));
+        activeCoords = await new Promise((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({
-              lat: Number(pos.coords.latitude.toFixed(5)),
-              lng: Number(pos.coords.longitude.toFixed(5)),
-              label: 'Live GPS',
-            }),
+            (pos) =>
+              resolve({
+                lat: Number(pos.coords.latitude.toFixed(6)),
+                lng: Number(pos.coords.longitude.toFixed(6)),
+              }),
             (err) => reject(new Error(err.message || 'GPS permission denied')),
             { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
           );
         });
-        activeCoords = captured;
       } catch (gpsErr) {
-        setFeedback({ type: 'error', text: `GPS Mandatory to Clock Out: ${gpsErr.message}` });
-        setSubmitting(false);
-        return;
+        // Fall back to the last known position, as before.
+        activeCoords = coords?.lat ? coords : null;
+        if (!activeCoords && todayLog?.work_mode === 'field') {
+          setFeedback({ type: 'error', text: `GPS Mandatory to Clock Out: ${gpsErr.message}` });
+          setSubmitting(false);
+          return;
+        }
       }
+      setFeedback(null);
+    } else if (coords?.lat) {
+      activeCoords = coords;
+    } else if (todayLog?.work_mode === 'field') {
+      setFeedback({ type: 'error', text: 'GPS Mandatory to Clock Out: HTML5 Geolocation is not supported.' });
+      setSubmitting(false);
+      return;
     }
 
     try {

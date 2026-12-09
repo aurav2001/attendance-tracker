@@ -22,14 +22,20 @@ export default function WorkDetailsPage() {
   const [todayData, setTodayData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
 
   const loadToday = useCallback(async () => {
+    setRefreshing(true);
+    setError('');
     try {
       const res = await apiFetch('/attendance/today');
       setTodayData(res);
-    } catch (_) {
+    } catch (err) {
+      setError(err.message || 'Could not load today\'s work details.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -102,14 +108,21 @@ export default function WorkDetailsPage() {
         <button
           type="button"
           onClick={loadToday}
+          disabled={refreshing}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Refresh</span>
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </div>
 
-      {!todayLog ? (
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          {error}
+        </div>
+      )}
+
+      {error && !todayData ? null : !todayLog ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
           No work started yet today. Go to <strong>My Shift &amp; Overview</strong> and click{' '}
           <strong>Work Start</strong>.

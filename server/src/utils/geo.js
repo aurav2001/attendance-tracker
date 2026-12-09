@@ -70,12 +70,22 @@ export async function reverseGeocode(lat, lng) {
  * Fetches shortest driving/road path distance in KM between two coordinates
  * using the free OpenStreetMap OSRM routing engine, falling back to Haversine.
  */
+// Small in-memory cache: the same legs are looked up repeatedly (timeline hops,
+// total route, each new visit), and the public OSRM server is slow/rate-limited.
+const roadKmCache = new Map();
+const ROAD_CACHE_MAX = 2000;
+
 export async function getShortestRoadKm(lat1, lng1, lat2, lng2) {
   if (!isValidCoord(lat1, lng1) || !isValidCoord(lat2, lng2)) return 0;
 
   const directMeters = haversineMeters(Number(lat1), Number(lng1), Number(lat2), Number(lng2));
   if (directMeters < 30) return 0;
 
+  const key = [lat1, lng1, lat2, lng2].map((v) => Number(v).toFixed(5)).join(',');
+  if (roadKmCache.has(key)) return roadKmCache.get(key);
+
+  let km = Number((directMeters / 1000).toFixed(1));
+  let fromRoad = false;
   const url = `https://router.project-osrm.org/route/v1/driving/${Number(lng1)},${Number(lat1)};${Number(lng2)},${Number(lat2)}?overview=false`;
   try {
     const controller = new AbortController();
@@ -87,14 +97,20 @@ export async function getShortestRoadKm(lat1, lng1, lat2, lng2) {
       const data = await res.json();
       const distMeters = data?.routes?.[0]?.distance;
       if (Number.isFinite(distMeters) && distMeters >= 0) {
-        return Number((distMeters / 1000).toFixed(1));
+        km = Number((distMeters / 1000).toFixed(1));
+        fromRoad = true;
       }
     }
   } catch (_) {
     // Graceful fallback to Haversine direct distance
   }
 
-  return Number((directMeters / 1000).toFixed(1));
+  // Only cache real road distances so a temporary OSRM outage is retried later.
+  if (fromRoad) {
+    if (roadKmCache.size >= ROAD_CACHE_MAX) roadKmCache.delete(roadKmCache.keys().next().value);
+    roadKmCache.set(key, km);
+  }
+  return km;
 }
 
 /**
@@ -152,25 +168,26 @@ export async function calculateShortestPathRouteKm(checkInLat, checkInLng, stops
 
   if (points.length <= 1) return 0;
 
-  let totalKm = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const fromPt = points[i];
-    const toPt = points[i + 1];
-    let legKm = await getShortestRoadKm(fromPt.lat, fromPt.lng, toPt.lat, toPt.lng);
+  // Legs are independent, so look them up in parallel instead of one by one.
+  const legs = await Promise.all(
+    points.slice(0, -1).map(async (fromPt, i) => {
+      const toPt = points[i + 1];
+      let legKm = await getShortestRoadKm(fromPt.lat, fromPt.lng, toPt.lat, toPt.lng);
 
-    // For the first travel leg (from Home/Start to 1st customer/work office),
-    // compare distance from Main Office HQ vs Start point and take the shorter path
-    if (i === 0 && hqCoord && isValidCoord(hqCoord.lat, hqCoord.lng)) {
-      const hqDistMeters = haversineMeters(Number(hqCoord.lat), Number(hqCoord.lng), toPt.lat, toPt.lng);
-      const startDistMeters = haversineMeters(fromPt.lat, fromPt.lng, toPt.lat, toPt.lng);
-      if (hqDistMeters < startDistMeters && hqDistMeters >= 30) {
-        const hqLegKm = await getShortestRoadKm(hqCoord.lat, hqCoord.lng, toPt.lat, toPt.lng);
-        legKm = Math.min(legKm, hqLegKm);
+      // For the first travel leg (from Home/Start to 1st customer/work office),
+      // compare distance from Main Office HQ vs Start point and take the shorter path
+      if (i === 0 && hqCoord && isValidCoord(hqCoord.lat, hqCoord.lng)) {
+        const hqDistMeters = haversineMeters(Number(hqCoord.lat), Number(hqCoord.lng), toPt.lat, toPt.lng);
+        const startDistMeters = haversineMeters(fromPt.lat, fromPt.lng, toPt.lat, toPt.lng);
+        if (hqDistMeters < startDistMeters && hqDistMeters >= 30) {
+          const hqLegKm = await getShortestRoadKm(hqCoord.lat, hqCoord.lng, toPt.lat, toPt.lng);
+          legKm = Math.min(legKm, hqLegKm);
+        }
       }
-    }
-
-    totalKm += legKm;
-  }
+      return legKm;
+    })
+  );
+  const totalKm = legs.reduce((sum, km) => sum + km, 0);
 
   return Number(totalKm.toFixed(1));
 }

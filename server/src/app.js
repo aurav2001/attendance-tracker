@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import './tz.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ import userRoutes from './routes/users.js';
 import leaveRoutes from './routes/leaves.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const IS_PROD = process.env.NODE_ENV === 'production';
 
 const app = express();
 
@@ -32,7 +35,7 @@ app.use('/api', async (_req, res, next) => {
     next();
   } catch (err) {
     console.error('MongoDB initialization error:', err);
-    res.status(500).json({ error: 'Database connection failed', details: err.message });
+    res.status(500).json({ error: 'Database connection failed', ...(IS_PROD ? {} : { details: err.message }) });
   }
 });
 
@@ -58,7 +61,17 @@ if (fs.existsSync(clientDistPath)) {
 
 app.use((err, _req, res, _next) => {
   console.error(err);
-  res.status(500).json({ error: 'Unexpected server error', details: err?.message || String(err) });
+  if (res.headersSent) return;
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Upload too large. Please retake the photo and try again.' });
+  }
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid request data' });
+  }
+  res.status(500).json({
+    error: 'Unexpected server error. Please try again.',
+    ...(IS_PROD ? {} : { details: err?.message || String(err) }),
+  });
 });
 
 export default app;

@@ -65,6 +65,74 @@ npm run dev
 
 ---
 
+## ☁️ Deploy on Vercel with MongoDB Atlas
+
+This project is configured for a Vercel frontend/serverless deployment. The database is MongoDB Atlas, not a local SQLite or server file.
+
+### 1. Create the MongoDB database
+
+1. Create a free cluster at [MongoDB Atlas](https://www.mongodb.com/atlas).
+2. Create a database user with a strong password.
+3. In **Network Access**, allow `0.0.0.0/0` for Vercel serverless connections.
+4. In **Database > Connect > Drivers**, copy the connection string. It will look like:
+   ```text
+   mongodb+srv://USERNAME:PASSWORD@CLUSTER.mongodb.net
+   ```
+
+### 2. Push the project to GitHub
+
+The repository must contain the project files including `vercel.json`, `api/index.js`, `client/`, and `server/`.
+
+### 3. Import it into Vercel
+
+1. Open [Vercel](https://vercel.com) and choose **Add New > Project**.
+2. Import the GitHub repository.
+3. Keep the framework preset as **Other**.
+4. Do not set a custom root directory.
+5. Deploy after adding the environment variables below.
+
+### 4. Add Vercel environment variables
+
+In **Vercel Project > Settings > Environment Variables**, add:
+
+| Variable | Example / purpose |
+| :--- | :--- |
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `MONGODB_DB_NAME` | `trackdesk` |
+| `JWT_SECRET` | Long random production secret |
+| `ORG_NAME` | Your organisation name |
+| `OFFICE_NAME` | Your office or headquarters name |
+| `OFFICE_LAT` | Office latitude |
+| `OFFICE_LNG` | Office longitude |
+| `OFFICE_RADIUS_M` | Allowed geofence radius in metres |
+| `SHIFT_START_TIME` | `09:30` |
+| `GRACE_MINUTES` | `15` |
+| `APP_TIMEZONE` | Optional. Timezone for "today" and late marking (default `Asia/Kolkata`) |
+
+Apply these variables to Production, Preview, and Development, then redeploy.
+
+### 5. Verify the cloud deployment
+
+Open:
+
+```text
+https://YOUR-PROJECT.vercel.app/api/health
+```
+
+A working deployment returns:
+
+```json
+{"ok":true,"service":"trackdesk-api","db":"mongodb"}
+```
+
+The app URL is:
+
+```text
+https://YOUR-PROJECT.vercel.app
+```
+
+Because it uses `https://`, employee smartphone browsers can allow high-accuracy GPS access. Do not store `MONGODB_URI`, `JWT_SECRET`, or database passwords in a GitHub file.
+
 ## 📱 Testing on Mobile Devices (HTTPS / Localhost Note)
 
 Modern mobile browsers (Chrome on Android, Safari on iOS) **strictly restrict** the HTML5 Geolocation API (`navigator.geolocation`) to secure origins:

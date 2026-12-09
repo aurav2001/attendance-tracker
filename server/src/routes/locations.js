@@ -1,13 +1,15 @@
-import express from 'express';
+import { asyncRouter } from '../utils/asyncRouter.js';
 import { cols, getNextId, getSettingsMap } from '../db.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { determineCheckInStatus, formatLocalDate } from '../utils/date.js';
 import { isValidCoord, reverseGeocode, calculateShortestPathRouteKm } from '../utils/geo.js';
 
-const router = express.Router();
+const router = asyncRouter();
 
 router.get('/live', authenticate, requireRole('admin'), async (req, res) => {
-  const workDate = req.query.date || formatLocalDate(new Date());
+  const workDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ''))
+    ? String(req.query.date)
+    : formatLocalDate(new Date());
   const settings = await getSettingsMap();
   const { users, attendance_logs, field_locations } = cols();
 
@@ -22,7 +24,7 @@ router.get('/live', authenticate, requireRole('admin'), async (req, res) => {
   const logByUser = Object.fromEntries(todayLogs.map((l) => [l.user_id, l]));
 
   const allTrails = await field_locations
-    .find({ work_date: workDate }, { projection: { _id: 0 } })
+    .find({ work_date: workDate }, { projection: { _id: 0, photo_url: 0 } })
     .sort({ recorded_at: 1, id: 1 })
     .toArray();
   const trailsByUser = {};
@@ -145,6 +147,12 @@ router.post('/visit', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'Invalid visit checkpoint type' });
     }
 
+    // Validate GPS before touching the shift record, so a rejected request can
+    // no longer create / reopen today's attendance with placeholder coordinates.
+    if (!isValidCoord(latitude, longitude)) {
+      return res.status(400).json({ error: 'Valid GPS coordinates (latitude and longitude) are required' });
+    }
+
     const todayStr = formatLocalDate(new Date());
     const { attendance_logs, field_locations } = cols();
     let att = await attendance_logs.findOne({ user_id: req.user.id, work_date: todayStr });
@@ -166,8 +174,8 @@ router.post('/visit', authenticate, async (req, res) => {
             customer_phone: null,
             customer_address: null,
             check_in_at: nowIso,
-            check_in_lat: Number(latitude) || 28.618,
-            check_in_lng: Number(longitude) || 77.378,
+            check_in_lat: Number(latitude),
+            check_in_lng: Number(longitude),
             check_in_address: customerAddress || 'Field Site',
             within_office_geofence: null,
             distance_from_office_m: null,
@@ -193,8 +201,8 @@ router.post('/visit', authenticate, async (req, res) => {
                 work_mode: 'field',
                 planned_destination: att.planned_destination || destinationName || 'Field Location',
                 check_in_at: nowIso,
-                check_in_lat: att.check_in_lat ?? (Number(latitude) || 28.618),
-                check_in_lng: att.check_in_lng ?? (Number(longitude) || 77.378),
+                check_in_lat: att.check_in_lat ?? (Number(latitude)),
+                check_in_lng: att.check_in_lng ?? (Number(longitude)),
                 check_in_address: att.check_in_address || customerAddress || 'Field Site',
                 status,
                 updated_at: nowIso,
@@ -262,10 +270,6 @@ router.post('/visit', authenticate, async (req, res) => {
       });
     }
 
-    if (!isValidCoord(latitude, longitude)) {
-      return res.status(400).json({ error: 'Valid GPS coordinates (latitude and longitude) are required' });
-    }
-
     const nowIso = new Date().toISOString();
     const stopId = await getNextId('field_locations');
     const stopDoc = {
@@ -330,7 +334,9 @@ router.post('/visit', authenticate, async (req, res) => {
 });
 
 router.get('/trail', authenticate, async (req, res) => {
-  const workDate = req.query.date || formatLocalDate(new Date());
+  const workDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || ''))
+    ? String(req.query.date)
+    : formatLocalDate(new Date());
   let targetUserId = req.user.id;
   const { users, field_locations } = cols();
 

@@ -2,6 +2,9 @@ import jwt from 'jsonwebtoken';
 import { cols, ensureDbReady } from '../db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'trackdesk-dev-secret-change-in-prod';
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn('[security] JWT_SECRET is not set: sessions are signed with the public default secret.');
+}
 
 export function signToken(user) {
   return jwt.sign(

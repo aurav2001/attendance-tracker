@@ -63,3 +63,13 @@ export const VISIT_TYPE_LABELS = {
   checkpoint: 'Checkpoint',
   shift_end: 'Shift Ended',
 };
+
+/** Escape user-entered text before it is placed inside HTML strings (map popups). */
+export function escapeHtml(str = '') {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

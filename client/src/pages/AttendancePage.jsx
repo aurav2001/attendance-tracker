@@ -11,6 +11,7 @@ import {
 } from '../lib/format';
 import StatusBadge from '../components/StatusBadge';
 import AttendanceMapModal from '../components/AttendanceMapModal';
+import useDebouncedValue from '../lib/useDebouncedValue';
 
 export default function AttendancePage() {
   const { user, settings } = useAuth();
@@ -24,6 +25,7 @@ export default function AttendancePage() {
   const [department, setDepartment] = useState('all');
   const [selectedUserId, setSelectedUserId] = useState('all');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
 
   const [logs, setLogs] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -50,9 +52,9 @@ export default function AttendancePage() {
       department,
       userId: selectedUserId,
     });
-    if (search.trim()) params.set('search', search.trim());
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
     return params.toString();
-  }, [startDate, endDate, workMode, status, department, selectedUserId, search]);
+  }, [startDate, endDate, workMode, status, department, selectedUserId, debouncedSearch]);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -478,6 +480,8 @@ export default function AttendancePage() {
             <option value="all">All statuses</option>
             <option value="present">On Time</option>
             <option value="late">Late</option>
+            <option value="half_day">Half Day</option>
+            <option value="absent">Absent / Leave</option>
           </select>
         </div>
 

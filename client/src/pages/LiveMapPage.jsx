@@ -16,13 +16,16 @@ export default function LiveMapPage() {
   const [selectedUserId, setSelectedUserId] = useState(initialUserParam);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const isToday = workDate === formatDateInput();
 
-  const loadLiveMap = useCallback(async () => {
-    setLoading(true);
+  const loadLiveMap = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await apiFetch(`/locations/live?date=${encodeURIComponent(workDate)}`);
       setData(res);
+      setLastUpdated(new Date());
       setSelectedUserId((prev) => {
         if (prev && res.staff.some((s) => s.user_id === prev)) return prev;
         const firstField = res.staff.find((s) => s.trail?.length > 0 || s.currentLat);
@@ -38,6 +41,15 @@ export default function LiveMapPage() {
   useEffect(() => {
     loadLiveMap();
   }, [loadLiveMap]);
+
+  // Keep today's map live: quietly refresh every minute while the tab is visible.
+  useEffect(() => {
+    if (!isToday) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadLiveMap({ silent: true });
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [isToday, loadLiveMap]);
 
   const filteredStaff = (data?.staff || []).filter((s) => {
     if (dutyFilter === 'all') return true;
@@ -56,6 +68,12 @@ export default function LiveMapPage() {
           <p className="mt-0.5 text-xs text-slate-500">
             Monitor who is at headquarters vs. in the field, and inspect daily field visit trails.
           </p>
+          {lastUpdated && (
+            <p className="mt-1 text-[11px] text-slate-400">
+              Updated {formatTime(lastUpdated.toISOString())}
+              {isToday ? ' · auto-refreshes every minute' : ''}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -78,7 +96,7 @@ export default function LiveMapPage() {
           </select>
           <button
             type="button"
-            onClick={loadLiveMap}
+            onClick={() => loadLiveMap()}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
@@ -134,6 +152,11 @@ export default function LiveMapPage() {
               </h2>
             </div>
             <div className="max-h-60 divide-y divide-slate-100 overflow-y-auto">
+              {!loading && filteredStaff.length === 0 && (
+                <p className="px-4 py-6 text-center text-xs text-slate-500">
+                  No staff match this filter for the selected date.
+                </p>
+              )}
               {filteredStaff.map((person) => {
                 const selected = person.user_id === selectedUserId;
                 return (
@@ -214,7 +237,7 @@ export default function LiveMapPage() {
                           className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
                         >
                           <span className="tabular-nums">
-                            {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
+                            {Number(stop.latitude).toFixed(4)}, {Number(stop.longitude).toFixed(4)}
                           </span>
                           <ExternalLink className="h-3 w-3" />
                         </a>

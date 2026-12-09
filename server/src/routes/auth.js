@@ -1,11 +1,11 @@
-import express from 'express';
+import { asyncRouter } from '../utils/asyncRouter.js';
 import bcrypt from 'bcryptjs';
 import { cols, getNextId, getSettingsMap } from '../db.js';
 import { authenticate, requireRole, signToken } from '../middleware/auth.js';
 import { isValidCoord, reverseGeocode } from '../utils/geo.js';
 import { formatLocalDate, determineCheckInStatus } from '../utils/date.js';
 
-const router = express.Router();
+const router = asyncRouter();
 
 function sanitizeUser(row) {
   if (!row) return null;

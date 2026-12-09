@@ -1,8 +1,8 @@
-import express from 'express';
+import { asyncRouter } from '../utils/asyncRouter.js';
 import { cols, getNextId } from '../db.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 
-const router = express.Router();
+const router = asyncRouter();
 
 async function attachUsers(leaveDocs) {
   const { users } = cols();

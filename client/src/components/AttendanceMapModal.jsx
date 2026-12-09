@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { MapPin, Navigation, Clock, User, CheckCircle2, Milestone, ArrowRight, Route } from 'lucide-react';
 import Modal from './Modal';
 import StatusBadge from './StatusBadge';
-import { formatReadableDate, formatTime, formatDuration } from '../lib/format';
+import { formatReadableDate, formatTime, formatDuration, escapeHtml } from '../lib/format';
 
 export default function AttendanceMapModal({ record, onClose }) {
   const mapContainerRef = useRef(null);
@@ -81,7 +81,7 @@ export default function AttendanceMapModal({ record, onClose }) {
         <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4;">
           <strong style="color: #065F46;">Shift Started (Office 1)</strong><br/>
           <strong>Time:</strong> ${record.check_in_at ? formatTime(record.check_in_at) : 'N/A'}<br/>
-          <strong>Address:</strong> ${record.check_in_address || 'GPS Location'}<br/>
+          <strong>Address:</strong> ${escapeHtml(record.check_in_address || 'GPS Location')}<br/>
           <small style="color: #64748B;">Lat: ${inLat.toFixed(5)}, Lng: ${inLng.toFixed(5)}</small>
         </div>
       `);
@@ -107,11 +107,11 @@ export default function AttendanceMapModal({ record, onClose }) {
           stopMarker.bindPopup(`
             <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4;">
               <strong style="color: ${isCompleted ? '#B45309' : '#1E40AF'};">
-                ${isCompleted ? '✓ Office Work Completed' : `Stop #${idx + 1}`}: ${stop.destination_name}
+                ${isCompleted ? '✓ Office Work Completed' : `Stop #${idx + 1}`}: ${escapeHtml(stop.destination_name)}
               </strong><br/>
               <strong>Time:</strong> ${formatTime(stop.recorded_at)}<br/>
-              ${stop.customer_name ? `<strong>Contact:</strong> ${stop.customer_name}<br/>` : ''}
-              ${stop.purpose ? `<strong>Purpose:</strong> ${stop.purpose}<br/>` : ''}
+              ${stop.customer_name ? `<strong>Contact:</strong> ${escapeHtml(stop.customer_name)}<br/>` : ''}
+              ${stop.purpose ? `<strong>Purpose:</strong> ${escapeHtml(stop.purpose)}<br/>` : ''}
               <small style="color: #64748B;">Lat: ${sLat.toFixed(5)}, Lng: ${sLng.toFixed(5)}</small>
             </div>
           `);
@@ -135,7 +135,7 @@ export default function AttendanceMapModal({ record, onClose }) {
         <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4;">
           <strong style="color: #991B1B;">Final Clock-Out</strong><br/>
           <strong>Time:</strong> ${record.check_out_at ? formatTime(record.check_out_at) : 'N/A'}<br/>
-          <strong>Address:</strong> ${record.check_out_address || 'GPS Coordinates'}<br/>
+          <strong>Address:</strong> ${escapeHtml(record.check_out_address || 'GPS Coordinates')}<br/>
           <small style="color: #64748B;">Lat: ${outLat.toFixed(5)}, Lng: ${outLng.toFixed(5)}</small>
         </div>
       `);

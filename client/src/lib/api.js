@@ -22,10 +22,24 @@ export async function apiFetch(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(`/api${path}`, {
-    ...options,
-    headers,
-  });
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error('Network error. Please check your internet connection and try again.');
+  }
+
+  // Expired / revoked session: clear it and go back to sign-in instead of
+  // leaving every page stuck on "Invalid or expired session token".
+  if (res.status === 401 && token && !path.startsWith('/auth/login')) {
+    setToken(null);
+    if (window.location.pathname !== '/login') {
+      window.location.assign('/login');
+    }
+  }
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
@@ -50,7 +64,14 @@ export async function downloadAuthorizedCsv(path, filename = 'attendance-report.
   });
 
   if (!res.ok) {
-    throw new Error('Failed to export CSV report');
+    let message = 'Failed to export CSV report';
+    try {
+      const data = await res.json();
+      if (data?.error) message = data.error;
+    } catch {
+      // ignore parse failure
+    }
+    throw new Error(message);
   }
 
   const blob = await res.blob();

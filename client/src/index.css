@@ -19,6 +19,79 @@
   z-index: 1;
 }
 
+/* ---------- Login page: field-survey theme ---------- */
+.td-login {
+  --ink: #0c1626;
+  --ink-2: #13223a;
+  --paper: #f6f1e7;
+  --paper-2: #ede5d4;
+  --signal: #ff5a1f;
+  --signal-soft: #ffe2d4;
+  --moss: #9fc5a8;
+  font-family: 'Manrope', system-ui, sans-serif;
+}
+.td-display { font-family: 'Fraunces', Georgia, serif; font-optical-sizing: auto; }
+.td-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+.td-grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes td-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes td-draw {
+  from { stroke-dashoffset: 1200; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes td-ping {
+  0% { transform: scale(0.6); opacity: 0.85; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+@keyframes td-drift {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-14px, 10px) rotate(1.5deg); }
+}
+@keyframes td-blink { 50% { opacity: 0.25; } }
+@keyframes td-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.td-rise { opacity: 0; animation: td-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.td-route { stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: td-draw 3.2s 0.4s ease-in-out forwards; }
+.td-ping { transform-box: fill-box; transform-origin: center; animation: td-ping 2.2s ease-out infinite; }
+.td-drift { animation: td-drift 26s ease-in-out infinite; transform-origin: center; }
+.td-blink { animation: td-blink 1.2s steps(2, start) infinite; }
+.td-shake { animation: td-shake 0.35s ease-in-out 2; }
+
+.td-field {
+  border: 1.5px solid #d8ccb4;
+  background: #fffdf8;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.td-field:focus-within {
+  border-color: var(--ink);
+  background: #ffffff;
+  box-shadow: 4px 4px 0 0 var(--signal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-rise, .td-route, .td-ping, .td-drift, .td-blink, .td-shake {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

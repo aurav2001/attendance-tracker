@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
-import express from 'express';
+import { asyncRouter } from '../utils/asyncRouter.js';
 import { cols, getNextId, getSettingsMap, setSetting } from '../db.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 
-const router = express.Router();
+const router = asyncRouter();
 
 const SAFE_PROJECTION = { _id: 0, password_hash: 0 };
 
@@ -152,8 +152,11 @@ router.patch('/settings/org', authenticate, requireRole('admin'), async (req, re
   if (/^\d{2}:\d{2}$/.test(String(shift_start || ''))) await setSetting('shift_start', shift_start);
   if (grace_minutes !== undefined) await setSetting('grace_minutes', Math.max(0, Math.min(120, Number(grace_minutes) || 0)));
   if (office_name?.trim()) await setSetting('office_name', office_name.trim());
-  if (Number.isFinite(Number(office_lat))) await setSetting('office_lat', Number(office_lat));
-  if (Number.isFinite(Number(office_lng))) await setSetting('office_lng', Number(office_lng));
+  // Number(null) / Number('') is 0, which used to move the office to 0,0.
+  const isCoordValue = (v, max) =>
+    v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= max;
+  if (isCoordValue(office_lat, 90)) await setSetting('office_lat', Number(office_lat));
+  if (isCoordValue(office_lng, 180)) await setSetting('office_lng', Number(office_lng));
   if (office_radius_m !== undefined) await setSetting('office_radius_m', Math.max(50, Math.min(10000, Number(office_radius_m) || 500)));
   if (fuel_rate_per_km !== undefined && Number.isFinite(Number(fuel_rate_per_km))) {
     await setSetting('fuel_rate_per_km', Math.max(0, Math.min(200, Number(fuel_rate_per_km))));

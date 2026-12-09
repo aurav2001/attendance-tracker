@@ -33,6 +33,15 @@ export default function CameraCapture({
     };
   }, []);
 
+  // Attach the live stream as soon as the <video> element is rendered.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (cameraOpen && video && streamRef.current && video.srcObject !== streamRef.current) {
+      video.srcObject = streamRef.current;
+      video.play().catch(() => {});
+    }
+  }, [cameraOpen, value]);
+
   const startCamera = async (mode = facingMode) => {
     setCameraError('');
     setStarting(true);
@@ -55,12 +64,12 @@ export default function CameraCapture({
       });
       streamRef.current = stream;
       setCameraOpen(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      }, 50);
+      // If the preview is already on screen (switching cameras), attach now;
+      // otherwise the effect below attaches once the <video> mounts.
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play().catch(() => {});
+      }
     } catch (err) {
       setCameraError(
         err?.name === 'NotAllowedError'

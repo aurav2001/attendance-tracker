@@ -1,14 +1,6 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { VISIT_TYPE_LABELS, formatTime, getInitials } from '../lib/format';
-
-function escapeHtml(str = '') {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { VISIT_TYPE_LABELS, formatTime, getInitials, escapeHtml } from '../lib/format';
 
 export default function StaffMap({
   office,

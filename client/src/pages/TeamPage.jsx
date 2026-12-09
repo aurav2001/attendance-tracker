@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import Modal from '../components/Modal';
 import StatusBadge from '../components/StatusBadge';
+import useDebouncedValue from '../lib/useDebouncedValue';
 
 export default function TeamPage() {
   const { user, settings, setSettings } = useAuth();
@@ -14,6 +15,8 @@ export default function TeamPage() {
   const [departments, setDepartments] = useState([]);
   const [deptFilter, setDeptFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const [locatingOffice, setLocatingOffice] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -62,7 +65,7 @@ export default function TeamPage() {
     setLoading(true);
     try {
       const qs = new URLSearchParams({ department: deptFilter });
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch.trim()) qs.set('search', debouncedSearch.trim());
       const res = await apiFetch(`/users?${qs.toString()}`);
       setUsers(res.users || []);
       setDepartments(res.departments || []);
@@ -71,7 +74,7 @@ export default function TeamPage() {
     } finally {
       setLoading(false);
     }
-  }, [deptFilter, search]);
+  }, [deptFilter, debouncedSearch]);
 
   useEffect(() => {
     loadTeam();
@@ -168,14 +171,33 @@ export default function TeamPage() {
   };
 
   const handleUseCurrentGpsForOffice = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setPolicy((prev) => ({
-        ...prev,
-        office_lat: String(Number(pos.coords.latitude.toFixed(5))),
-        office_lng: String(Number(pos.coords.longitude.toFixed(5))),
-      }));
-    });
+    setError('');
+    setNotice('');
+    if (!navigator.geolocation) {
+      setError('Location is not supported in this browser. Enter the office coordinates manually.');
+      return;
+    }
+    setLocatingOffice(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPolicy((prev) => ({
+          ...prev,
+          office_lat: String(Number(pos.coords.latitude.toFixed(5))),
+          office_lng: String(Number(pos.coords.longitude.toFixed(5))),
+        }));
+        setLocatingOffice(false);
+        setNotice(`Office location filled from your GPS (±${Math.round(pos.coords.accuracy || 0)}m). Click save to apply.`);
+      },
+      (err) => {
+        setLocatingOffice(false);
+        setError(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission denied. Allow location access or enter the coordinates manually.'
+            : 'Could not get your location. Turn on location services and try again.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    );
   };
 
   return (
@@ -392,10 +414,11 @@ export default function TeamPage() {
                 <button
                   type="button"
                   onClick={handleUseCurrentGpsForOffice}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:text-blue-700"
+                  disabled={locatingOffice}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:text-blue-700 disabled:opacity-60"
                 >
-                  <Crosshair className="h-3 w-3" />
-                  <span>Use current GPS</span>
+                  <Crosshair className={`h-3 w-3 ${locatingOffice ? 'animate-spin' : ''}`} />
+                  <span>{locatingOffice ? 'Locating…' : 'Use current GPS'}</span>
                 </button>
               </div>
               <input
